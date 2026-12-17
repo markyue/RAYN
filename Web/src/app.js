@@ -83,6 +83,7 @@ const start =
     source.find((p) => p.id === startKey) ||
     (!sample && chinaLink(startKey)) ||
     initial.last ||
+    initial.saved[0] ||
     source.find((p) => p.id === 'shanghai') ||
     source[0];
 const route = () => (Object.hasOwn(titles, location.hash.slice(1)) ? location.hash.slice(1) : 'home');

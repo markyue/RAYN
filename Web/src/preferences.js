@@ -93,16 +93,22 @@ export function readStored() {
             const p = normalizedPlace(item);
             if (p && !saved.some((other) => samePlace(p, other))) saved.push(p);
         }
-    return { prefs: preferences(data?.prefs), saved, last: saved.find((item) => item.id === data?.last) };
+    return {
+        prefs: preferences(data?.prefs),
+        saved,
+        // The chosen city survives restarts even when it was picked from search and not saved.
+        last: saved.find((item) => item.id === data?.last) || normalizedPlace(data?.current) || undefined
+    };
 }
 
 export function persist(prefs, saved, place) {
     const list = saved.map(normalizedPlace).filter(Boolean).slice(0, 50);
-    // Persist only an explicitly saved location. Device fixes, previous results,
-    // typed queries and unsaved locations never go into localStorage.
-    const last = place?.id !== 'device' ? list.find((p) => samePlace(place, p))?.id : undefined;
+    // Device fixes (id 'device') are never persisted. An explicitly chosen city is kept as
+    // `current` so the next start reopens it instead of falling back to the Shanghai preset.
+    const current = place?.id !== 'device' ? normalizedPlace(place) : null;
+    const last = current ? list.find((p) => samePlace(current, p))?.id : undefined;
     try {
-        localStorage.setItem(storeKey, JSON.stringify({ prefs: preferences(prefs), saved: list, last }));
+        localStorage.setItem(storeKey, JSON.stringify({ prefs: preferences(prefs), saved: list, last, current: current || undefined }));
         return true;
     } catch {
         return false;
