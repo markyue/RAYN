@@ -695,3 +695,17 @@ body:has(dialog[open]) {
     color: #112940;
     background: white;
 }
+
+/* 默认城市按钮：桌面天气组件跟随 defaultCityId，而不是当前正在查看的城市 */
+.place-row .default-star {
+    flex: none;
+    height: 44px;
+    padding: 0 10px;
+    border-radius: 22px;
+    font-size: 15px;
+    color: #d9e8f8;
+}
+.place-row .default-star[aria-pressed='true'] {
+    color: var(--gold);
+    box-shadow: inset 0 0 0 1px #ffe1a06e;
+}

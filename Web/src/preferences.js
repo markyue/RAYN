@@ -93,22 +93,34 @@ export function readStored() {
             const p = normalizedPlace(item);
             if (p && !saved.some((other) => samePlace(p, other))) saved.push(p);
         }
+    const defaultPlace =
+        normalizedPlace(data?.default) ||
+        saved.find((item) => item.id === data?.defaultCityId) ||
+        saved.find((item) => item.id === data?.last) ||
+        saved[0] ||
+        undefined;
     return {
         prefs: preferences(data?.prefs),
         saved,
         // The chosen city survives restarts even when it was picked from search and not saved.
-        last: saved.find((item) => item.id === data?.last) || normalizedPlace(data?.current) || undefined
+        last: saved.find((item) => item.id === data?.last) || normalizedPlace(data?.current) || undefined,
+        // The city the launcher widget follows; deliberately independent from the active city.
+        default: defaultPlace
     };
 }
 
-export function persist(prefs, saved, place) {
+export function persist(prefs, saved, place, defaultValue = null) {
     const list = saved.map(normalizedPlace).filter(Boolean).slice(0, 50);
     // Device fixes (id 'device') are never persisted. An explicitly chosen city is kept as
-    // `current` so the next start reopens it instead of falling back to the Shanghai preset.
+    // `current` so the next start reopens it instead of falling back to a hard-coded city.
     const current = place?.id !== 'device' ? normalizedPlace(place) : null;
     const last = current ? list.find((p) => samePlace(current, p))?.id : undefined;
+    const dflt = defaultValue && defaultValue.id !== 'device' ? normalizedPlace(defaultValue) : null;
     try {
-        localStorage.setItem(storeKey, JSON.stringify({ prefs: preferences(prefs), saved: list, last, current: current || undefined }));
+        localStorage.setItem(storeKey, JSON.stringify({
+            prefs: preferences(prefs), saved: list, last, current: current || undefined,
+            default: dflt || undefined, defaultCityId: dflt?.id
+        }));
         return true;
     } catch {
         return false;

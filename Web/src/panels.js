@@ -1,7 +1,7 @@
 import { devicePlace, locationLink, locationMessages } from './location.js';
 import { escape, makeFormat } from './format.js';
 import { close, chevron, cond, icon, pin, star } from './icons.js';
-import { presets, samePlace } from './preferences.js';
+import { samePlace } from './preferences.js';
 import { searchRemoteCities } from './weather.js';
 import { schoolFor } from './related-places.js';
 import { areaMenu, childArea, chinaSearch } from './china-places.js';
@@ -148,6 +148,7 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
     function placeRow(p, i, cards, grouped = false, expanded = false) {
         const { place, saved, sample, prefs } = state;
         const on = saved.some((s) => samePlace(s, p));
+        const isDefault = !!state.default && samePlace(state.default, p);
         const current = p.id === place.id && samePlace(place, p);
         const match = !cards && schoolFor(p);
         const detail = match
@@ -165,6 +166,7 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
                         <strong><bdi>${name}</bdi>${current ? check : ''}</strong>
                         ${card ? card.body : detail ? `<small${grouped ? ' class="sr-only"' : ''}>${escape(detail)}</small>` : ''}
                     </button>
+                    ${sample || p.id === 'device' ? '' : `<button class="default-star" aria-label="${isDefault ? '默认城市' : '设为默认城市'}${city}" aria-pressed="${isDefault}" data-default="${i}">${isDefault ? '默认' : '设为默认'}</button>`}
                     ${sample || p.id === 'device' ? '' : `<button class="save-star" aria-label="${on ? '取消收藏' : '收藏'}${city}" aria-pressed="${on}" data-save="${i}">${star(on)}</button>`}
                     ${area && !card && browsing !== area.code ? `<button class="area-next" aria-label="查看${escape(area.label)}" title="查看${escape(area.label)}" data-area="${area.code}">${chevron}</button>` : ''}
                 </div>`;
@@ -208,12 +210,10 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
             return renderList([place, ...others], '', true);
         }
         const favorites = saved.filter((p) => place.id === 'device' || !samePlace(p, place));
-        const options = presets.filter((p) => ![place, ...saved].some((s) => samePlace(s, p)));
         return (
             renderList([place], '', true) +
             browseLink +
-            (favorites.length ? renderList(favorites, '收藏', true) : '') +
-            (options.length ? renderList(options, '常用城市') : '')
+            (favorites.length ? renderList(favorites, '收藏', true) : '')
         );
     }
     function menuRows(code) {
@@ -513,7 +513,7 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
         }
         const btn = e.target.closest('button');
         if (!btn) return;
-        const { panel, select, choice, value, save: index, area } = btn.dataset;
+        const { panel, select, choice, value, save: index, area, default: def } = btn.dataset;
         if (panel === 'close') dismiss(true);
         else if (panel === 'locate') locate();
         else if (panel === 'retry-location') locate(true);
@@ -521,6 +521,16 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
         else if (panel === 'back') dismiss(false);
         else if (panel) show(panel);
         else if (area != null && !state.sample) browse(area);
+        else if (def != null && list[def]) {
+            state.default = list[def];
+            if (!save()) query('.storage-warning').textContent = '浏览器未开启存储，修改仅在本次浏览生效。';
+            status(list[def].name + ' 已设为默认城市');
+            dialog.querySelectorAll('[data-default]').forEach((b) => {
+                const on = !!state.default && samePlace(state.default, list[Number(b.dataset.default)]);
+                b.textContent = on ? '默认' : '设为默认';
+                b.setAttribute('aria-pressed', String(on));
+            });
+        }
         else if (select != null && list[select]) {
             cancel();
             choose(list[select]);
@@ -528,7 +538,10 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
             const p = list[index],
                 i = state.saved.findIndex((s) => samePlace(s, p));
             if (p.id === 'device' || state.sample) return;
-            if (i >= 0) state.saved.splice(i, 1);
+            if (i >= 0) {
+                state.saved.splice(i, 1);
+                if (state.default && samePlace(state.default, p)) state.default = null;
+            }
             else if (state.saved.length < 50) state.saved.push(p);
             else {
                 status('最多可收藏 50 个城市，请先移除一项。');

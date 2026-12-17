@@ -83,9 +83,12 @@ const start =
     source.find((p) => p.id === startKey) ||
     (!sample && chinaLink(startKey)) ||
     initial.last ||
+    initial.default ||
     initial.saved[0] ||
-    source.find((p) => p.id === 'shanghai') ||
     source[0];
+// Brand-new install with no saved, last or default city: show the city selector instead of
+// silently pretending Shanghai was chosen.
+const noCity = !sample && !startKey && !initial.last && !initial.default && !initial.saved.length;
 const route = () => (Object.hasOwn(titles, location.hash.slice(1)) ? location.hash.slice(1) : 'home');
 const session = new WeatherSession({ sample, changed: schedule });
 const state = Object.assign(session, {
@@ -97,18 +100,24 @@ const state = Object.assign(session, {
     dayMetric: 'temperature',
     dayInstant: null
 });
-// Native shell reads this attribute (WebView evaluateJavascript) to mirror the chosen city into the
-// companion launcher widget; no JavaScript bridge is exposed. Includes coordinates, not only the name.
-function publishPlace(place) {
+// Native shell reads this attribute (WebView evaluateJavascript) to mirror the DEFAULT city into the
+// companion launcher widget; no JavaScript bridge is exposed. Temporarily viewing another city
+// (the active city) never changes what the launcher shows.
+function publishDefault() {
     try {
-        document.documentElement.dataset.rayPlace = JSON.stringify([
-            place.name, place.latitude, place.longitude, place.timezoneIdentifier || ''
-        ]);
+        const p = state.default;
+        if (p) {
+            document.documentElement.dataset.rayPlace = JSON.stringify([
+                p.name, p.latitude, p.longitude, p.timezoneIdentifier || ''
+            ]);
+        } else {
+            delete document.documentElement.dataset.rayPlace;
+        }
     } catch {
         /* Attribute storage can fail in sandboxed previews. */
     }
 }
-publishPlace(state.place);
+publishDefault();
 const sidebar = icon(
     '<rect x="2.5" y="5.5" width="27" height="21" rx="4"/><path d="M12 6v20M6 11h2m-2 5h2m-2 5h2"/>',
     'sidebar-mark'
@@ -140,7 +149,10 @@ try {
 } catch {
     /* Optional in file viewers. */
 }
-const save = () => !!sample || persist(state.prefs, state.saved, state.place);
+const save = () => {
+    if (!sample) publishDefault();
+    return !!sample || persist(state.prefs, state.saved, state.place, state.default || null);
+};
 
 function resize() {
     document.body.classList.toggle('compact', compact.matches);
@@ -830,7 +842,7 @@ function select(place, page = state.page) {
     if (page === state.page && state.d && place.id === state.place.id && samePlace(place, state.place)) return;
     const keepDay = page === 'day' && state.page === 'day';
     state.select(place);
-    publishPlace(place);
+    if (!state.default) state.default = place;
     go(page, {
         pointer: true,
         replace: true,
@@ -1085,8 +1097,9 @@ window.addEventListener('online', () => {
 });
 // Only show the control. Opening a shared link must never request a position.
 const enterLocation = !sample && location.hash === '#locate';
+if (!state.default && !noCity) state.default = state.place;
 state.select(start);
-publishPlace(state.place);
+publishDefault();
 writeHistory('replace');
 resume();
-if (enterLocation) showPanel('city');
+if (enterLocation || noCity) showPanel('city');
