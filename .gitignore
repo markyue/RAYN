@@ -44,3 +44,6 @@ sources/
 
 # macOS wallpaper app, assets and local previews
 /Wallpaper/dist/
+
+# per-device credentials (never commit)
+Web/src/qweather-config.js

@@ -2,14 +2,14 @@
 const arrows = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 const focusables = 'button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),[tabindex="0"]';
 
-export function nextControl(origin, controls, key) {
-    const a = origin.getBoundingClientRect();
+export function nextControl(origin, controls, key, rects) {
+    const a = rects?.get(origin) ?? origin.getBoundingClientRect();
     const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
     let candidate,
         best = Infinity;
     for (const el of controls) {
         if (el === origin) continue;
-        const b = el.getBoundingClientRect();
+        const b = rects?.get(el) ?? el.getBoundingClientRect();
         // Measure from the facing edges. A label inside the x span of a
         // wide card is not to its right just because its centre is farther right.
         const gap =
@@ -43,15 +43,74 @@ export function nextControl(origin, controls, key) {
     return candidate;
 }
 
-function move(event, target) {
+// 焦点移动与滚动分离：目标当前完全可见（含 sticky 头部遮挡判断）时不再 scrollIntoView。
+// rects 用焦点几何快照，避免每键重新同步布局；没有快照的少数分支才现场量。
+function move(event, target, snapshot) {
     if (!target) return;
     event.preventDefault();
     target.focus({ preventScroll: true });
-    target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (typeof window === 'undefined') return; // Node 测试没有 window
+    let r = snapshot?.rects?.get(target);
+    if (!r) r = target.getBoundingClientRect();
+    const v = snapshot?.viewport ?? { top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth };
+    // header 自己里面的元素不算被 header 遮挡（否则 current-city 的 top 57 < header bottom 60 会被误判不可见）。
+    const top = v.header?.contains?.(target) ? 0 : v.top;
+    if (r.top >= top && r.bottom <= v.bottom && r.left >= v.left && r.right <= v.right) return;
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
 }
 
 export function enableArrows({ stage, back, panels }) {
     const doc = stage.ownerDocument;
+    // 焦点几何快照：原来每次方向键都 querySelectorAll + getClientRects + 逐个 getBoundingClientRect。
+    // DOM/尺寸变化时整体失效；滚动是整页平移，不改变相对几何，所以不失效。
+    const snapshots = new WeakMap();
+    let layoutEpoch = 0;
+    const invalidate = () => { layoutEpoch++; };
+    if (typeof MutationObserver !== 'undefined' && stage && stage.nodeType === 1) {
+        new MutationObserver((records) => {
+            for (const r of records) {
+                // selectPoint 在焦点变化时只改 aria-pressed：不是几何变化，不失效。
+                if (r.type === 'attributes' && r.attributeName?.startsWith('aria-')) continue;
+                invalidate();
+                return;
+            }
+        }).observe(stage, { subtree: true, childList: true, characterData: true, attributes: true });
+    }
+    if (doc.defaultView?.addEventListener) {
+        doc.defaultView.addEventListener('resize', invalidate, { passive: true });
+        // 滚动后 sticky/固定头部在视口中的坐标不再平移 → 旧快照失效。
+        doc.addEventListener('scroll', invalidate, { capture: true, passive: true });
+    }
+    function viewportBox() {
+        const v = doc.defaultView;
+        if (!v || typeof v.innerHeight !== 'number') return { top: 0, left: 0, bottom: Infinity, right: Infinity };
+        const box = { top: 0, left: 0, bottom: v.innerHeight, right: v.innerWidth };
+        const header = doc.querySelector?.('header');
+        if (header) {
+            const h = header.getBoundingClientRect();
+            if (h.height > 0 && h.top <= 1) {
+                box.top = Math.max(box.top, Math.round(h.bottom));
+                box.header = header;
+            }
+        }
+        return box;
+    }
+    function snapshotFor(root) {
+        const cached = snapshots.get(root);
+        if (cached && cached.epoch === layoutEpoch) return cached;
+        const list = [...root.querySelectorAll(focusables)].filter(
+            (el) => el.getClientRects().length && !el.matches('.hours-step')
+        );
+        const rects = new Map();
+        for (const el of list) {
+            rects.set(el, el.getBoundingClientRect());
+            if (el.matches('.hour') && !rects.has(el.parentElement))
+                rects.set(el.parentElement, el.parentElement.getBoundingClientRect());
+        }
+        const snap = { epoch: layoutEpoch, list, rects, viewport: viewportBox() };
+        snapshots.set(root, snap);
+        return snap;
+    }
     doc.addEventListener('keydown', (event) => {
         const { key, target } = event;
         if (
@@ -101,13 +160,13 @@ export function enableArrows({ stage, back, panels }) {
             move(event, root.querySelector('.reading'));
             return;
         }
-        const list = [...root.querySelectorAll(focusables)].filter((el) => {
-            if (!el.getClientRects().length || el.matches('.hours-step')) return false;
-            // Offscreen hours belong to horizontal navigation. An invisible
-            // hour under the adjacent map must not receive a vertical move.
+        const snapshot = snapshotFor(root);
+        // Offscreen hours belong to horizontal navigation. An invisible
+        // hour under the adjacent map must not receive a vertical move.
+        const list = snapshot.list.filter((el) => {
             if (el.matches('.hour') && (vertical || !origin.matches('.hour'))) {
-                const strip = el.parentElement.getBoundingClientRect();
-                const b = el.getBoundingClientRect();
+                const strip = snapshot.rects.get(el.parentElement);
+                const b = snapshot.rects.get(el);
                 return (b.left + b.right) / 2 >= strip.left && (b.left + b.right) / 2 <= strip.right;
             }
             return true;
@@ -116,6 +175,6 @@ export function enableArrows({ stage, back, panels }) {
             move(event, root.querySelector('.city') || root.querySelector('nav .selected') || list[0]);
             return;
         }
-        move(event, nextControl(origin, list, key));
+        move(event, nextControl(origin, list, key, snapshot.rects), snapshot);
     });
 }

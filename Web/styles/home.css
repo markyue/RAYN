@@ -630,6 +630,11 @@ body:not(.weather-home) .freshness {
     .glass:is(button):hover {
         box-shadow: inset 0 0 0 200vmax #f1f7ff0c;
     }
+    /* Android WebView（RAYN 安卓版）上 Chromium 仍报告 hover:hover；遥控器没有鼠标悬停，
+       滚动后合成的 mousemove 却可能命中 .glass 按钮，触发 200vmax 超大阴影。这里沿用按钮原阴影。 */
+    .android-app .glass:is(button):hover {
+        box-shadow: inset 0 1px 0 #ffffff0c;
+    }
     .outlook-row:hover,
     .hour:hover,
     .hour-picker button:hover {

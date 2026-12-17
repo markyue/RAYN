@@ -468,3 +468,6 @@ footer .credits {
 .compact footer .credits {
     margin-right: auto;
 }
+
+/* PERF-EXPERIMENT: no backdrop blur */
+*{-webkit-backdrop-filter:none !important;backdrop-filter:none !important}

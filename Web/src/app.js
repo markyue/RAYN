@@ -140,6 +140,8 @@ function resize() {
     if (!compact.matches) stage.style.setProperty('--zoom', Math.min(innerWidth / 1920, innerHeight / 1080));
     if (current) renderSky(current);
 }
+// Android WebView 标记（appassets host 是现有安卓版识别方式）：只用于关掉 TV 上误生效的 hover 阴影。
+if (location.hostname === 'appassets.androidplatform.net') document.documentElement.classList.add('android-app');
 resize();
 window.addEventListener('resize', resize);
 compact.addEventListener('change', resize);
