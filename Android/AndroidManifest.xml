@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.qhwork.rayn" android:versionCode="4" android:versionName="1.0.3">
+    package="com.qhwork.rayn" android:versionCode="5" android:versionName="1.0.4">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <permission android:name="com.qhwork.rayn.permission.PLACE" android:protectionLevel="signature" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-feature android:name="android.hardware.location.network" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -28,5 +29,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <provider android:name=".PlaceProvider"
+            android:authorities="com.qhwork.rayn.place"
+            android:exported="true"
+            android:readPermission="com.qhwork.rayn.permission.PLACE" />
     </application>
 </manifest>

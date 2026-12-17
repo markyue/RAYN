@@ -5,6 +5,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -38,6 +39,8 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONTokener;
 
 /** The signed APK is the complete application origin. Only weather data is fetched remotely. */
 public final class MainActivity extends Activity {
@@ -48,6 +51,15 @@ public final class MainActivity extends Activity {
     private GeolocationPermissions.Callback locationCallback;
     private String locationOrigin;
     private boolean permissionPending;
+    private final android.os.Handler placeTick = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean placePolling;
+    private final Runnable placePoll = new Runnable() {
+        @Override public void run() {
+            if (!placePolling) return;
+            readPlace();
+            placeTick.postDelayed(this, 1000);
+        }
+    };
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -251,6 +263,34 @@ public final class MainActivity extends Activity {
             && grants[0] == PackageManager.PERMISSION_GRANTED);
     }
 
+    /** Read the city chosen inside RAYN from the page's own saved-place state (no JS bridge exposed). */
+    private void readPlace() {
+        if (browser == null) return;
+        browser.evaluateJavascript(
+            "(function(){try{var a=document.documentElement.dataset.rayPlace;if(a)return a;" +
+            "var d=JSON.parse(localStorage.getItem('rayn.web.v1'));" +
+            "if(!d||!Array.isArray(d.saved))return null;" +
+            "for(var i=0;i<d.saved.length;i++){var p=d.saved[i];" +
+            "if(p&&p.id===d.last&&typeof p.name==='string'&&p.name.length<=60&&isFinite(p.latitude)&&isFinite(p.longitude))" +
+            "return JSON.stringify([p.name,p.latitude,p.longitude,p.timezoneIdentifier||'']);}" +
+            "return null}catch(e){return null}})()", value -> {
+            if (value == null || "null".equals(value)) return;
+            try {
+                Object text = new JSONTokener(value).nextValue();
+                if (!(text instanceof String)) return;
+                JSONArray a = new JSONArray((String) text);
+                String name = a.getString(0).trim();
+                double lat = a.getDouble(1), lon = a.getDouble(2);
+                if (name.isEmpty() || name.length() > 60 || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
+                int latE1 = (int) Math.round(lat * 10), lonE1 = (int) Math.round(lon * 10);
+                SharedPreferences p = getSharedPreferences(PlaceProvider.PREFS, MODE_PRIVATE);
+                if (name.equals(p.getString("name", "")) && latE1 == p.getInt("latE1", 0) && lonE1 == p.getInt("lonE1", 0)) return;
+                p.edit().putString("name", name).putInt("latE1", latE1).putInt("lonE1", lonE1)
+                    .putString("timezone", a.optString(3, "")).apply();
+            } catch (Exception ignored) { /* malformed saved state: keep the previous place */ }
+        });
+    }
+
     private void showSystemUpdate() {
         message("需要更新系统网页组件", "请在系统更新或应用商店中更新 Android System WebView 或 Chrome 至 108 或更高版本，然后重新打开天气。");
     }
@@ -297,9 +337,15 @@ public final class MainActivity extends Activity {
             browser.resumeTimers();
             browser.onResume();
         }
+        placePolling = true;
+        placeTick.removeCallbacks(placePoll);
+        placeTick.postDelayed(placePoll, 800);
     }
 
     @Override protected void onPause() {
+        placePolling = false;
+        placeTick.removeCallbacks(placePoll);
+        readPlace();
         if (browser != null) {
             browser.onPause();
             browser.pauseTimers();

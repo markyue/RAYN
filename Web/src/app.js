@@ -96,6 +96,18 @@ const state = Object.assign(session, {
     dayMetric: 'temperature',
     dayInstant: null
 });
+// Native shell reads this attribute (WebView evaluateJavascript) to mirror the chosen city into the
+// companion launcher widget; no JavaScript bridge is exposed. Includes coordinates, not only the name.
+function publishPlace(place) {
+    try {
+        document.documentElement.dataset.rayPlace = JSON.stringify([
+            place.name, place.latitude, place.longitude, place.timezoneIdentifier || ''
+        ]);
+    } catch {
+        /* Attribute storage can fail in sandboxed previews. */
+    }
+}
+publishPlace(state.place);
 const sidebar = icon(
     '<rect x="2.5" y="5.5" width="27" height="21" rx="4"/><path d="M12 6v20M6 11h2m-2 5h2m-2 5h2"/>',
     'sidebar-mark'
@@ -817,6 +829,7 @@ function select(place, page = state.page) {
     if (page === state.page && state.d && place.id === state.place.id && samePlace(place, state.place)) return;
     const keepDay = page === 'day' && state.page === 'day';
     state.select(place);
+    publishPlace(place);
     go(page, {
         pointer: true,
         replace: true,
@@ -1072,6 +1085,7 @@ window.addEventListener('online', () => {
 // Only show the control. Opening a shared link must never request a position.
 const enterLocation = !sample && location.hash === '#locate';
 state.select(start);
+publishPlace(state.place);
 writeHistory('replace');
 resume();
 if (enterLocation) showPanel('city');
