@@ -1,6 +1,6 @@
 import { bearing, clamp, escape, percent, scaled, spokenTimes, valid } from './format.js';
 import { chevron, cond, drop, icon, sunrise, tabIcons, wind, wx } from './icons.js';
-import { readings } from './instruments.js';
+import { airCard, readings } from './instruments.js';
 import { officialStatus } from './alerts.js';
 import { guidanceBar } from './guidance-view.js';
 
@@ -57,7 +57,7 @@ export function trend(current, forecast, now, f) {
         hours.length !== 6 ||
         hours[0].time <= now ||
         hours[0].time - now > 3600 ||
-        hours.some((h, i) => i && h.time - hours[i - 1].time !== 3600)
+        hours.some((h, i) => h.missing || !valid(h.precipitationProbability) || (i && h.time - hours[i - 1].time !== 3600))
     )
         return hourlyTitle;
     const dry = (h) =>
@@ -100,7 +100,13 @@ export function trend(current, forecast, now, f) {
     return hourlyTitle;
 }
 
-export function homeSlots({ hours, days, d, now }) {
+export function homeSlots({ hours, days, d, now, tv }) {
+    const future = hours
+        .map((reading, index) => ({ time: reading.time, index, reading }))
+        .filter((h) => h.time > now);
+    // TV shows current conditions alongside the strip. Keep all eight slots
+    // for hourly forecasts, with sunrise and sunset on the next screen.
+    if (tv) return future.slice(0, 8);
     const events = days
         .slice(0, 2)
         .flatMap((day, index) => [
@@ -108,11 +114,8 @@ export function homeSlots({ hours, days, d, now }) {
             { time: day.sunset, rise: false, day: index }
         ])
         .filter((e) => valid(e.time) && e.time > now && e.time <= hours.at(-1)?.time);
-    const future = hours
-        .map((reading, index) => ({ time: reading.time, index, reading }))
-        .filter((h) => h.time > now);
     return [
-        { time: now, index: 0, reading: d.current },
+        { time: now, index: 0, reading: d.current, current: true },
         ...[...future, ...events].sort((a, b) => a.time - b.time)
     ];
 }
@@ -169,16 +172,19 @@ function hourStrip(ctx) {
         .join('');
     const slots = homeSlots(ctx);
     const spoken = spokenTimes(slots, f);
-    const labels = slots.map((h, i) => (i ? f.weekday(h.time) + ' ' + spoken[i] : '现在'));
+    const labels = slots.map((h, i) => (h.current ? '现在' : f.weekday(h.time) + ' ' + spoken[i]));
     const list = slots
-        .map(({ time, index, reading: h, rise, day }, i) => {
+        .map(({ time, index, reading: h, current, rise, day }, i) => {
             if (!h) {
                 const event = rise ? '日出' : '日落';
                 return `<button class="hour solar-hour" data-instant="${time}" data-go="${day ? 'day' : 'sun'}" data-index="${day}" aria-label="${labels[i]} ${event}">
                 <span class="time">${f.time(time)}</span>${sunrise(rise)}
                 <span class="value">${event}</span></button>`;
             }
-            const hour = i ? f.hourLabel(time) : '现在';
+            const hour = current ? '现在' : f.hourLabel(time);
+            if (h.missing)
+                return `<button data-go="hourly" data-index="${index}" data-instant="${time}" class="hour" aria-label="${labels[i]} 暂无预报">
+                <span class="time">${hour}</span><span class="value">—</span></button>`;
             const chance = percent(h.precipitationProbability);
             const label = `${labels[i]} ${cond(h.weatherCode, h.isDay, h.visibility)} ${f.degree(h.temperature)}，降水概率 ${chance}，风速 ${f.velocity(h.windSpeed)}`;
             const value =
@@ -191,7 +197,7 @@ function hourStrip(ctx) {
                       : '';
             const graphic =
                 metric === 'wind' ? windArrow(h.windDirection) : wx(h.weatherCode, h.isDay, h.visibility);
-            return `<button data-go="hourly" data-index="${index}" data-instant="${i ? time : 'now'}" class="hour" aria-label="${label}">
+            return `<button data-go="hourly" data-index="${index}" data-instant="${current ? 'now' : time}" class="hour" aria-label="${label}">
             <span class="time">${hour}</span>${graphic}<span class="pop">${accessory}</span>
             <span class="value">${value}</span></button>`;
         })
@@ -208,20 +214,21 @@ function hourStrip(ctx) {
             <div class="hour-picker" role="group" aria-label="预报类型">${picker}</div>
         </div>
         <div class="hours-track">
-            <div class="hours" role="group" aria-label="逐小时预报 · ${desc}">${list}</div>
+            <div class="hours" role="group" aria-label="逐小时预报 · ${desc}">${list || '<button class="refresh-hours" data-go="refresh">刷新逐小时预报</button>'}</div>
             <button class="hours-step prev" data-go="hour-scroll" data-key="prev" tabindex="-1" aria-label="前几个小时">${chevron}</button>
             <button class="hours-step next" data-go="hour-scroll" data-key="next" tabindex="-1" aria-label="后几个小时">${chevron}</button>
         </div>
     </section>`;
 }
 
-function nextDays({ days, d, f, now }) {
-    const preview = days.slice(0, 10);
+function nextDays({ days, d, f, now, tv }) {
+    const preview = days.slice(0, tv ? 5 : 10);
     const scale = scaled(
         preview.flatMap((day) => [day.low, day.high]),
         4
     );
-    const title = days.length > 1 ? `${days.length} 日天气预报` : '每日天气预报';
+    const title = tv ? '每日预报' : days.length > 1 ? `${days.length} 日天气预报` : '每日天气预报';
+    const more = tv && days.length > preview.length ? `<span class="tv-all-days">查看 ${days.length} 天${chevron}</span>` : '';
     const rows = preview
         .map((day, i) => {
             const name = i === 0 ? '今天' : i === 1 ? '明天' : f.weekday(day.date);
@@ -236,7 +243,7 @@ function nextDays({ days, d, f, now }) {
         })
         .join('');
     return `<section class="glass next-days">
-        <button class="tile-head" data-go="daily">${tabIcons.daily}<span>${title}</span></button>
+        <button class="tile-head" data-go="daily">${tabIcons.daily}<span>${title}</span>${more}</button>
         <div class="outlook" style="--days:${preview.length || 1}">${rows || '<button class="refresh-days" data-go="refresh">刷新每日预报</button>'}</div>
     </section>`;
 }
@@ -283,10 +290,16 @@ function observation({ d, f, place, now, days }) {
 // On wide displays the map and readings share the space beside the
 // forecast. Narrow screens keep this forecast-first reading order.
 export function home(ctx) {
+    if (ctx.tv) {
+        return `<div class="tv-overview">
+            ${observation(ctx)}${hourStrip(ctx)}${nextDays(ctx)}${airCard(ctx)}${guidanceBar(ctx)}
+        </div>
+        <div class="forecast-panels tv-more">${readings(ctx)}${mapCard(ctx)}</div>`;
+    }
     return (
         observation(ctx) +
         `<div class="forecast-panels">
-        ${hourStrip(ctx)}${guidanceBar(ctx)}${nextDays(ctx)}${readings(ctx)}${mapCard(ctx)}
+        ${hourStrip(ctx)}${guidanceBar(ctx)}${nextDays(ctx)}${airCard(ctx)}${readings(ctx)}${mapCard(ctx)}
     </div>`
     );
 }

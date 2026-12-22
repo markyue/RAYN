@@ -1,3 +1,5 @@
+import { mainlandCity } from './china-places.js';
+
 // A web view may expose geolocation but never deliver a callback. Even a
 // granted web permission cannot guarantee a location fix from the host OS.
 export const locationMessages = {
@@ -84,4 +86,39 @@ export function devicePlace(signal, retry = false, env = window) {
             failure(error);
         }
     });
+}
+
+// Only the signed Android client implements this local route. It returns
+// province and city labels; neither the IP nor provider coordinates enter JS.
+export async function appLocation(signal, { allowIP = false, networkOnly = false } = {}, env = window) {
+    if (signal.aborted) return {};
+    if (!networkOnly && !env.navigator.userAgent.includes('RAYN-IP-ONLY')) {
+        try {
+            return { device: await devicePlace(signal, false, env) };
+        } catch (error) {
+            if (signal.aborted) return {};
+            // A refusal is a user choice. Offer a separate network lookup.
+            if (error.message === 'denied') return { ask: true };
+        }
+    }
+    // Fail closed on a missing setting, including when a TV has no provider.
+    if (allowIP !== true) return { ask: true };
+    const request = new AbortController();
+    const stop = () => request.abort();
+    signal.addEventListener('abort', stop, { once: true });
+    const timeout = env.setTimeout(stop, 6500);
+    try {
+        const response = await env.fetch('/network-city.json', {
+            signal: request.signal, credentials: 'omit', cache: 'no-store',
+            mode: 'same-origin', redirect: 'error', referrerPolicy: 'no-referrer'
+        });
+        if (!response.ok) return {};
+        const data = await response.json();
+        return request.signal.aborted ? {} : { suggestion: mainlandCity(data) };
+    } catch {
+        return {};
+    } finally {
+        env.clearTimeout(timeout);
+        signal.removeEventListener('abort', stop);
+    }
 }

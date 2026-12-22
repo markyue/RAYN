@@ -113,6 +113,35 @@ test('the current scene prioritizes weather, alerts and AQ over astronomy', () =
     assert.doesNotMatch(view, /moon-|月相|home-dial|NaN|undefined/);
 });
 
+test('TV first screen keeps eight hourly slots, five days, AQ and warnings above the extra readings', () => {
+    const hours = [{ ...clear, time: now - 60 }, ...schedule(Array(23).fill(clear))];
+    hours[3] = { time: hours[3].time, missing: true };
+    const days = Array.from({ length: 10 }, (_, i) => ({
+        date: now + i * 86400,
+        sunrise: now + i * 86400 + 600,
+        low: -3,
+        high: 9,
+        weatherCode: 1
+    }));
+    const d = { current: clear, location: { name: '测试城市' }, airQuality: { europeanAQI: 40 } };
+    const official = { kind: 'active', items: [{ title: '大风预警' }] };
+    const ctx = { tv: true, now, d, f, days, hours, official };
+    const view = home(ctx);
+    const [overview, readings] = view.split('class="forecast-panels tv-more"');
+    assert.match(overview, /class="tv-overview"/);
+    assert.deepEqual(homeSlots(ctx).map((h) => h.index), [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.equal((overview.match(/class="hour"/g) || []).length, 8);
+    assert.equal((overview.match(/class="outlook-row"/g) || []).length, 5);
+    assert.match(overview, /暂无预报/);
+    assert.match(overview, /大风预警/);
+    assert.match(overview, /查看 10 天/);
+    assert.doesNotMatch(overview, /solar-hour|data-instant="now"/);
+    assert.match(overview, /data-go="air"/);
+    assert.doesNotMatch(readings, /data-go="air"/);
+    assert.match(readings, /data-go="radar"/);
+    assert.match(home({ ...ctx, days: [], hours: [] }), /刷新逐小时预报[\s\S]+刷新每日预报/);
+});
+
 test('home mini charts use true hourly slots and break each line at missing observations', () => {
     const points = schedule(Array.from({ length: 24 }, (_, i) => ({ relativeHumidity: 50 + i })));
     const svg = miniature(points, 'humidity');

@@ -61,6 +61,7 @@ const views = {
     marine: marineDetail
 };
 const sample = window.__RAYN_REVIEW__ || null;
+const android = location.hostname === 'appassets.androidplatform.net';
 const initial = sample ? { prefs: { ...defaults }, saved: [] } : readStored();
 const source = sample ? Object.values(sample.cities).map((d) => d.location) : presets;
 // Resolve a link once. Neither a selected place nor a search query belongs in
@@ -79,16 +80,16 @@ function readLinkedPlace() {
     return key;
 }
 const startKey = readLinkedPlace();
+// Opening the app never initiates an IP lookup or requests the weather
+// for an arbitrary city. Only explicit choices become startup cities.
+let chosenCity = initial.last;
 const start =
     source.find((p) => p.id === startKey) ||
     (!sample && chinaLink(startKey)) ||
-    initial.last ||
+    chosenCity ||
     initial.default ||
     initial.saved[0] ||
-    source[0];
-// Brand-new install with no saved, last or default city: show the city selector instead of
-// silently pretending Shanghai was chosen.
-const noCity = !sample && !startKey && !initial.last && !initial.default && !initial.saved.length;
+    (android && !sample ? null : source[0]);
 const route = () => (Object.hasOwn(titles, location.hash.slice(1)) ? location.hash.slice(1) : 'home');
 const session = new WeatherSession({ sample, changed: schedule });
 const state = Object.assign(session, {
@@ -106,7 +107,7 @@ const state = Object.assign(session, {
 function publishDefault() {
     try {
         const p = state.default;
-        if (p) {
+        if (p && p.id !== 'device') {
             document.documentElement.dataset.rayPlace = JSON.stringify([
                 p.name, p.latitude, p.longitude, p.timezoneIdentifier || ''
             ]);
@@ -127,7 +128,9 @@ const cityList = icon(
     'city-list'
 );
 const mapIcon = icon('<path d="M3 8l9-4 8 4 9-4v20l-9 4-8-4-9 4ZM12 4v20m8-16v20"/>', 'map-mark');
-const compact = matchMedia('(max-width:960px), (max-aspect-ratio:6/5)');
+const television = android && navigator.userAgent.includes('RAYN-TV');
+// A 1080p television can report only 960 CSS pixels at high density.
+const compact = matchMedia(television ? '(max-aspect-ratio:6/5)' : '(max-width:960px), (max-aspect-ratio:6/5)');
 let current,
     weatherStop,
     radarStop,
@@ -151,11 +154,12 @@ try {
 }
 const save = () => {
     if (!sample) publishDefault();
-    return !!sample || persist(state.prefs, state.saved, state.place, state.default || null);
+    return !!sample || persist(state.prefs, state.saved, chosenCity, state.default || null);
 };
 
 function resize() {
     document.body.classList.toggle('compact', compact.matches);
+    document.documentElement.classList.toggle('tv', television && !compact.matches);
     const canvas = $('#atmosphere');
     const ratio = Math.min(window.devicePixelRatio || 1, 2304 / Math.max(innerWidth, innerHeight, 1));
     const width = Math.max(1, Math.round(innerWidth * ratio)),
@@ -165,11 +169,13 @@ function resize() {
     if (!compact.matches) stage.style.setProperty('--zoom', Math.min(innerWidth / 1920, innerHeight / 1080));
     if (current) renderSky(current);
 }
-// Android WebView 标记（appassets host 是现有安卓版识别方式）：只用于关掉 TV 上误生效的 hover 阴影。
-if (location.hostname === 'appassets.androidplatform.net') document.documentElement.classList.add('android-app');
+if (android) document.documentElement.classList.add('android-app');
 resize();
 window.addEventListener('resize', resize);
-compact.addEventListener('change', resize);
+compact.addEventListener('change', () => {
+    resize();
+    if (television) schedule('layout');
+});
 const panels = createPanels({
     state,
     save: () => {
@@ -279,6 +285,7 @@ function context() {
     const now = clock();
     if (page === 'home') prepareAtlas();
     const ctx = {
+        tv: television && !compact.matches,
         drawAtlas,
         atlasFailed,
         generation: state.generation,
@@ -307,6 +314,7 @@ function context() {
 // The city page control only traverses places the user already chose.
 // It never polls other cities in the background.
 function cityPages() {
+    if (!state.place) return [];
     const items = sample ? source : state.saved;
     return items.some((p) => samePlace(p, state.place)) ? items : [state.place, ...items];
 }
@@ -603,9 +611,11 @@ function renderContent(ctx) {
     }
     const fragment = document.createElement('template');
     fragment.innerHTML = markup;
-    const currentCards = main.querySelectorAll('.hero,.forecast-panels > *');
-    const nextCards = fragment.content.querySelectorAll('.hero,.forecast-panels > *');
-    if (!nextCards.length || currentCards.length !== nextCards.length) {
+    const cards = '.hero,.tv-overview > *,.forecast-panels > *';
+    const currentCards = main.querySelectorAll(cards);
+    const nextCards = fragment.content.querySelectorAll(cards);
+    const layoutChanged = !!main.querySelector('.tv-overview') !== ctx.tv;
+    if (!nextCards.length || currentCards.length !== nextCards.length || layoutChanged) {
         main.replaceChildren(fragment.content);
         return;
     }
@@ -642,6 +652,7 @@ function selectionIndex(ctx, instant) {
 }
 
 function render(reason) {
+    if (!state.place) return;
     const previous = focusToken(document.activeElement);
     const offsets = scrollAreas.map((k) => [$(k)?.scrollLeft || 0, $(k)?.scrollTop || 0]);
     const prior = current;
@@ -839,10 +850,21 @@ function back(pointer = false) {
     }
 }
 function select(place, page = state.page) {
-    if (page === state.page && state.d && place.id === state.place.id && samePlace(place, state.place)) return;
+    if (!state.place) {
+        stage.classList.remove('awaiting-city');
+        page = 'home';
+    }
+    if (place.id !== 'device') {
+        chosenCity = place;
+        // The launcher follows its own explicit default after the first choice.
+        if (!state.default) state.default = place;
+    }
+    if (page === state.page && state.d && place.id === state.place.id && samePlace(place, state.place)) {
+        save();
+        return;
+    }
     const keepDay = page === 'day' && state.page === 'day';
     state.select(place);
-    if (!state.default) state.default = place;
     go(page, {
         pointer: true,
         replace: true,
@@ -1097,9 +1119,13 @@ window.addEventListener('online', () => {
 });
 // Only show the control. Opening a shared link must never request a position.
 const enterLocation = !sample && location.hash === '#locate';
-if (!state.default && !noCity) state.default = state.place;
-state.select(start);
-publishDefault();
+if (start) {
+    state.select(start);
+} else {
+    stage.classList.add('awaiting-city');
+    main.innerHTML = `<section class="empty"><h1>RAYN 天气</h1>
+        <button class="action primary city" data-go="city">选择城市</button></section>`;
+}
 writeHistory('replace');
 resume();
-if (enterLocation || noCity) showPanel('city');
+if (enterLocation || !start) showPanel('city');

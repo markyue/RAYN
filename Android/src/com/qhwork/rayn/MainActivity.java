@@ -7,8 +7,10 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -42,11 +44,11 @@ import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONTokener;
 
-/** The signed APK is the complete application origin. Only weather data is fetched remotely. */
+/** The signed APK is the complete application origin. No remote pages or scripts are loaded. */
 public final class MainActivity extends Activity {
     private static final int LOCATION_REQUEST = 47;
     private static final int NIGHT = 0xff0d213a;
-    private WebView browser;
+    private volatile WebView browser;
     private FrameLayout surface;
     private GeolocationPermissions.Callback locationCallback;
     private String locationOrigin;
@@ -89,6 +91,24 @@ public final class MainActivity extends Activity {
         surface.requestApplyInsets();
     }
 
+    // A passive/fused provider can exist on televisions with no working position source.
+    // Inspect capabilities only. Asking for a fix and permission stays behind a user action.
+    private boolean hasLocationSource() {
+        LocationManager manager = getSystemService(LocationManager.class);
+        if (manager == null) return false;
+        for (String provider : new String[]{LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER}) {
+            try {
+                if (manager.isProviderEnabled(provider)) return true;
+            } catch (SecurityException restricted) {
+                // Before Android 9, even checking whether a provider is enabled could require permission.
+                if (manager.getAllProviders().contains(provider)) return true;
+            } catch (IllegalArgumentException unavailable) {
+                // Some TV builds omit one of the platform providers.
+            }
+        }
+        return false;
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private void startWeather() {
         if (isFinishing() || isDestroyed()) return;
@@ -123,7 +143,10 @@ public final class MainActivity extends Activity {
         settings.setGeolocationEnabled(true);
         settings.setJavaScriptEnabled(true);
         settings.setTextZoom(100);
-        settings.setUserAgentString(settings.getUserAgentString() + " " + WeatherPolicy.CLIENT);
+        int mode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK;
+        boolean tv = mode == Configuration.UI_MODE_TYPE_TELEVISION
+            || getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+        settings.setUserAgentString(settings.getUserAgentString() + " " + WeatherPolicy.client(tv, tv && hasLocationSource()));
         CookieManager.getInstance().setAcceptThirdPartyCookies(browser, false);
         WebView.setWebContentsDebuggingEnabled(false);
         browser.setBackgroundColor(NIGHT);
@@ -136,6 +159,7 @@ public final class MainActivity extends Activity {
 
     private final class WeatherClient extends WebViewClient {
         private final String policy;
+        private volatile boolean localDocument;
         WeatherClient(String policy) { this.policy = policy; }
 
         @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -143,9 +167,16 @@ public final class MainActivity extends Activity {
             if (!"GET".equals(request.getMethod())) return denied();
             if (!request.isForMainFrame()) {
                 if (request.isRedirect()) return denied();
+                if (WeatherPolicy.NETWORK_CITY.equals(url)) {
+                    if (view != browser || !localDocument || !WeatherPolicy.localCityRequest(url, request.getRequestHeaders())) {
+                        return denied();
+                    }
+                    return networkCity();
+                }
                 if (WeatherPolicy.CMA_INDEX.equals(url)) return alertIndex(request);
                 return WeatherPolicy.subresource(url) ? null : denied();
             }
+            localDocument = false;
             if (!WeatherPolicy.localPage(url)) return denied();
             try {
                 InputStream document = getAssets().open("index.html");
@@ -155,10 +186,26 @@ public final class MainActivity extends Activity {
                 headers.put("Permissions-Policy", "geolocation=(self), microphone=(), camera=()");
                 headers.put("X-Content-Type-Options", "nosniff");
                 headers.put("Cache-Control", "no-store");
+                localDocument = true;
                 return new WebResourceResponse("text/html", "UTF-8", 200, "OK", headers, document);
             } catch (IOException error) {
                 loadFailed(view);
                 return denied();
+            }
+        }
+
+        private WebResourceResponse networkCity() {
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Content-Type", "application/json; charset=UTF-8");
+            headers.put("X-Content-Type-Options", "nosniff");
+            headers.put("Cache-Control", "no-store");
+            try {
+                byte[] data = NetworkCity.read();
+                return new WebResourceResponse("application/json", "UTF-8", 200, "OK", headers,
+                    new ByteArrayInputStream(data));
+            } catch (IOException | SecurityException unavailable) {
+                return new WebResourceResponse("application/json", "UTF-8", 503, "Service Unavailable", headers,
+                    new ByteArrayInputStream("{}".getBytes(StandardCharsets.UTF_8)));
             }
         }
 
@@ -263,25 +310,20 @@ public final class MainActivity extends Activity {
             && grants[0] == PackageManager.PERMISSION_GRANTED);
     }
 
-    /** Read the city chosen inside RAYN from the page's own saved-place state (no JS bridge exposed). */
+    /** Mirror only the published default, never a temporary view, device fix or network estimate. */
     private void readPlace() {
-        if (browser == null) return;
-        browser.evaluateJavascript(
-            "(function(){try{var a=document.documentElement.dataset.rayPlace;if(a)return a;" +
-            "var d=JSON.parse(localStorage.getItem('rayn.web.v1'));" +
-            "if(!d||!Array.isArray(d.saved))return null;" +
-            "for(var i=0;i<d.saved.length;i++){var p=d.saved[i];" +
-            "if(p&&p.id===d.last&&typeof p.name==='string'&&p.name.length<=60&&isFinite(p.latitude)&&isFinite(p.longitude))" +
-            "return JSON.stringify([p.name,p.latitude,p.longitude,p.timezoneIdentifier||'']);}" +
-            "return null}catch(e){return null}})()", value -> {
-            if (value == null || "null".equals(value)) return;
+        WebView source = browser;
+        if (source == null || !WeatherPolicy.localPage(source.getUrl())) return;
+        source.evaluateJavascript("document.documentElement.dataset.rayPlace || null", value -> {
+            if (source != browser || value == null || "null".equals(value)) return;
             try {
                 Object text = new JSONTokener(value).nextValue();
                 if (!(text instanceof String)) return;
                 JSONArray a = new JSONArray((String) text);
                 String name = a.getString(0).trim();
                 double lat = a.getDouble(1), lon = a.getDouble(2);
-                if (name.isEmpty() || name.length() > 60 || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
+                if (name.isEmpty() || name.length() > 60 || "当前位置".equals(name) || !Double.isFinite(lat)
+                        || !Double.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
                 int latE1 = (int) Math.round(lat * 10), lonE1 = (int) Math.round(lon * 10);
                 SharedPreferences p = getSharedPreferences(PlaceProvider.PREFS, MODE_PRIVATE);
                 if (name.equals(p.getString("name", "")) && latE1 == p.getInt("latE1", 0) && lonE1 == p.getInt("lonE1", 0)) return;

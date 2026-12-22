@@ -7,6 +7,7 @@ import java.net.URLDecoder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -14,7 +15,8 @@ import java.util.regex.Pattern;
 final class WeatherPolicy {
     static final String ORIGIN = "https://appassets.androidplatform.net";
     static final String HOME = ORIGIN + "/index.html";
-    static final String CLIENT = "RAYN/1.0.3 (https://github.com/qh-work/RAYN)";
+    static final String NETWORK_CITY = ORIGIN + "/network-city.json";
+    static final String CLIENT = "RAYN/1.0.7 (https://github.com/qh-work/RAYN)";
     // The index is served only by the fixed native reader. Individual CAP
     // documents already support CORS and are fetched directly by WebView.
     static final String CMA_INDEX = "https://alert-feed-worldweather-org.s3.amazonaws.com/cn-cma-xx/rss.xml";
@@ -65,6 +67,24 @@ final class WeatherPolicy {
 
     static boolean externalCredit(String url) {
         return CREDITS.contains(url);
+    }
+
+    // Same-origin requests may omit Origin and Referer. The caller also checks the active
+    // local document, request method, redirect status and frame before serving this route.
+    static boolean localCityRequest(String url, Map<String, String> headers) {
+        if (!NETWORK_CITY.equals(url)) return false;
+        for (Map.Entry<String, String> header : headers.entrySet()) {
+            String name = header.getKey(), value = header.getValue();
+            if ("Origin".equalsIgnoreCase(name) && !localOrigin(value)) return false;
+            if ("Referer".equalsIgnoreCase(name) && !localOrigin(value) && !localPage(value)) return false;
+            if ("Sec-Fetch-Site".equalsIgnoreCase(name) && !"same-origin".equals(value)) return false;
+        }
+        return true;
+    }
+
+    static String client(boolean tv, boolean locationAvailable) {
+        if (!tv) return CLIENT;
+        return CLIENT + (locationAvailable ? " RAYN-TV" : " RAYN-TV RAYN-IP-ONLY");
     }
 
     static boolean subresource(String url) {
@@ -142,7 +162,7 @@ final class WeatherPolicy {
         }
         return "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; "
             + "script-src 'sha256-" + digest + "'; style-src 'unsafe-inline'; font-src data:; "
-            + "img-src blob: data: " + MAP + " " + NOAA + "; connect-src "
+            + "img-src blob: data: " + MAP + " " + NOAA + "; connect-src " + NETWORK_CITY + " "
             + String.join(" ", SERVICES) + " " + RADAR + " " + CMA_INDEX + " " + CMA_REPORTS + ";";
     }
 }

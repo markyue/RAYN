@@ -267,3 +267,16 @@ export function chinaLink(value) {
     const result = chinaSearch(value);
     return result?.exact ? result.matches[0] : null;
 }
+
+// An IP is evidence for a city at most. Resolve a single city in the reported
+// province, never a prefix hit, a county, or the provider's raw coordinates.
+export function mainlandCity(data) {
+    if (data?.country_code !== 'cn') return null;
+    const region = normalize(data.prov);
+    const name = normalize(data.city);
+    if (!region || !name) return null;
+    const provinces = catalog().root.children.filter((p) => Number(p.code) <= 65 && p.keys.includes(region));
+    if (provinces.length !== 1) return null;
+    const matches = provinces[0].children.filter((p) => p.keys.includes(name));
+    return matches.length === 1 ? matches[0].place : null;
+}

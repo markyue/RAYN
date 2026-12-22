@@ -1,0 +1,228 @@
+/* Native TV mode only. Keep the first screen inside the projection area,
+   including when a 1080p panel exposes a 960 × 540 CSS viewport. */
+.tv body.weather-home {
+    --side: 4.5vw;
+    --panel-space: 2.4svh;
+}
+.tv .weather-home #frame {
+    --pad: 1.08em;
+    --radius: 1em;
+    --head: 2.45em;
+    --frost: none;
+    padding-bottom: 0;
+    background: radial-gradient(ellipse 38vw 55svh at 19vw 30svh, #09284654, transparent);
+    font-size: min(1.7vw, 3svh);
+}
+.tv .weather-home header {
+    --tool: 6.9svh;
+    --tool-ink: 1.25em;
+    top: 3.7svh;
+    font-size: 0.94em;
+}
+.tv .weather-home .clock {
+    font-size: 1.12em;
+}
+.tv-overview {
+    flex: none;
+    height: 100svh;
+    padding-block: 14svh 6svh;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: 37svh 23svh 1fr;
+    gap: var(--panel-space);
+    position: relative;
+}
+.tv-overview::after {
+    content: '';
+    position: absolute;
+    bottom: 2.7svh;
+    left: 50%;
+    width: 0.52em;
+    height: 0.52em;
+    border-right: 0.13em solid #fffb;
+    border-bottom: 0.13em solid #fffb;
+    transform: translateX(-50%) rotate(45deg);
+}
+.tv-overview .hero {
+    --type: 4.45em;
+    text-shadow: 0 0.08em 0.35em #112a4e66;
+    min-height: 0;
+    min-width: 0;
+    padding: 0;
+}
+.tv-overview .hero h1 {
+    max-width: 94%;
+    font-size: 1em;
+}
+.tv-overview .current-city {
+    font-size: 1.46em;
+}
+.tv-overview .reading {
+    font-size: 1.1em;
+}
+.tv-overview .condition-meta {
+    font-size: 0.88em;
+    margin-top: 0.35em;
+}
+.tv-overview .next-hours {
+    grid-area: 1 / 2 / 2 / -1;
+}
+.tv-overview .hours-head {
+    min-height: 3.4em;
+}
+.tv-overview .forecast-lead {
+    font-size: 1.1em;
+}
+.tv-overview .forecast-text,
+.tv-overview .forecast-lead .icon {
+    display: block;
+}
+.tv-overview .forecast-label,
+.tv-overview .forecast-metric,
+.tv-overview .hours-step {
+    display: none;
+}
+.tv-overview .hours {
+    margin-bottom: 0.65em;
+    scroll-snap-type: none;
+    overflow: hidden;
+}
+.tv-overview .hour {
+    min-width: 0;
+    flex: 1;
+}
+.tv-overview .hour .time {
+    font-size: 0.92em;
+    font-weight: 480;
+}
+.tv [data-clock='12'] .tv-overview .hour .time {
+    font-size: 0.81em;
+}
+.tv-overview .hour .value {
+    font-size: 1.16em;
+    font-weight: 505;
+}
+.tv-overview .hour .icon {
+    font-size: 1.65em;
+}
+.tv-overview .hour .pop {
+    font-size: 0.77em;
+}
+.tv-overview .refresh-hours {
+    width: 100%;
+}
+.tv-overview .next-days {
+    grid-area: 2 / 1 / 3 / -1;
+    padding-bottom: 0.7em;
+}
+.tv-overview .next-days > .tile-head {
+    border: 0;
+}
+.tv-all-days {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.35em;
+}
+.tv-all-days .icon {
+    font-size: 0.9em;
+}
+.tv-overview .outlook {
+    margin: 0;
+    grid-template-rows: 1fr;
+    grid-template-columns: repeat(var(--days), minmax(0, 1fr));
+}
+.tv-overview .outlook-row {
+    grid-template-columns: repeat(3, auto);
+    grid-template-rows: 1fr 1.3fr;
+    justify-content: center;
+    column-gap: 0.55em;
+    font-size: 1.08em;
+    border: 0;
+    position: relative;
+}
+.tv-overview .outlook-row + .outlook-row::before {
+    content: '';
+    position: absolute;
+    inset: 6% auto 6% 0;
+    border-left: 1px solid var(--divider);
+}
+.tv-overview .outlook-row > span:first-child {
+    grid-column: 1 / -1;
+    text-align: center;
+    font-size: 0.9em;
+}
+.tv-overview .temperature-range {
+    display: none;
+}
+.tv-overview .range-low {
+    grid-column: 3;
+    grid-row: 2;
+    opacity: 0.85;
+    padding-left: 0.26em;
+}
+.tv-overview .range-high {
+    grid-column: 2;
+    grid-row: 2;
+}
+.tv-overview .day-icon {
+    grid-column: 1;
+    grid-row: 2;
+}
+.tv-overview .air-link {
+    grid-area: 3 / 1;
+    padding-inline: var(--pad);
+    justify-content: center;
+    gap: 0.29em;
+}
+.tv-overview .air-link .tile-head {
+    height: auto;
+    margin: 0;
+}
+.tv-overview .air-link :is(.aq-reading, .measure) {
+    font-size: 1.07em;
+    line-height: 1.25;
+}
+.tv-overview .aq-reading strong {
+    font-size: 1.08em;
+    font-weight: 540;
+}
+.tv-overview .aq-reading small {
+    font-size: 0.75em;
+}
+.tv-overview .air-link :is(.aq-scale, .measure-note),
+.tv-overview .guidance-bar small {
+    display: none;
+}
+.tv-overview .guidance-bar {
+    grid-area: 3 / 2 / 4 / -1;
+}
+.tv-more.forecast-panels {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-rows: repeat(2, 10.3em);
+    margin-top: 16svh;
+    height: 69svh;
+    align-content: center;
+}
+.tv .tv-more > button {
+    grid-area: auto;
+}
+.tv .tv-more .map-link {
+    grid-area: 1 / 5 / 3 / 6;
+}
+.tv .weather-home footer {
+    min-height: 0;
+    height: 15svh;
+    margin-top: 0;
+}
+.tv .weather-home .scrolled header::after {
+    background: linear-gradient(#102a4966, transparent);
+}
+.tv .weather-home button:focus-visible {
+    outline-width: 0.14em;
+    background-color: #eef8ff25;
+}
+.tv .weather-home button.glass:focus-visible {
+    background: var(--surface);
+    outline-offset: -0.18em;
+}

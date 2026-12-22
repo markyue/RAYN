@@ -4,6 +4,10 @@ Copyright (c) 2026 QHWORK. RAYN Weather's original code and assets are distribut
 
 Third-party data, images, fonts, maps, names and marks retain their own terms. This applies to Apple TV, Windows, Android, the website, standalone HTML files and any recordings you redistribute. Check the providers' current terms before publishing a build. See [Data sources and coverage](docs/DATA_SOURCES.md) for how the apps use each source.
 
+## Optional Android city estimate
+
+[IP9](https://www.ip9.com.cn/) provides the province and city estimate for an explicitly requested network lookup. This option is off by default. A network exit may be far from the user.
+
 ## Weather, air quality, marine data and places
 
 **Weather data by [Open-Meteo](https://open-meteo.com/)** under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/). [Open-Meteo's attribution guidance](https://open-meteo.com/en/licence) requires a link to Open-Meteo next to displays of its data. RAYN aligns time series, converts units and local times, rounds readings and generates summaries, graphs and weather effects. Keep the source and licence links and identify changes if you redistribute the data or a snapshot.

@@ -1,6 +1,6 @@
 # RAYN Weather privacy policy
 
-Last updated 14 December 2026 · Maintained by [QHWORK](AUTHORS.md)
+Last updated 22 December 2026 · Maintained by [QHWORK](AUTHORS.md)
 
 **You can use RAYN without sharing your device location.** Choose a city by name. Forecasts are requested directly from weather providers. The browser uses a separate public directory for mainland Chinese bulletins, as described below. RAYN has no accounts, ads, analytics or tracking SDKs. The project maintainer receives no copy of your searches, location, saved cities or preferences through the apps.
 
@@ -19,9 +19,11 @@ The widget stores window placement, display preferences and the last manually se
 
 ## Android
 
-The signed app loads its interface and directory from the APK on the device. A local WebView origin is used for display and preference storage. No OpenAI account, general file access or external website is required to open the app. Live requests, manual choices and favorites work as described for the web client. The app opens attribution links in the system browser only when you choose one.
+The signed app displays a local document from the APK. Search and choose a city without granting location permission. Android remembers the city you select in addition to your preferences and favorites. Clear the app's storage to remove them. The companion launcher can read the city you set for its weather widget. Your first chosen city is used until you set a different widget city.
 
-**Location is optional.** Selecting **使用当前位置** requests approximate location while using the app. The manifest has no precise or background location permission. You can deny the request and select a city, revoke location in Android app settings or clear app storage to remove local preferences and saved places.
+**Location is optional.** Tap **根据当前信息定位** to request an approximate device position. There is no fine or background location permission. TVs without a usable positioning provider skip the permission prompt. A device fix is temporary. It does not replace the city you chose.
+
+**IP estimates are off by default.** Enable **按 IP 估算城市** in Settings or explicitly choose **开启并估算**. Only when you request location and a device position is unavailable can the app send a fixed HTTPS request to [IP9](https://www.ip9.com.cn/). If you decline a device permission prompt, using IP estimation requires another explicit action. IP9 sees your connection's public IP. No saved places, GPS coordinates or search terms are sent to IP9. RAYN discards the IP, checks the province and city against its mainland China directory and shows a suggestion only when it finds one match. The network exit can be in another city. Only your confirmed choice is remembered. Switching this feature off stops future IP estimates and preserves the selected city. Ordinary weather and search services still see the network address of requests sent to them.
 
 ## Web
 

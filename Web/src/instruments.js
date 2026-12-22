@@ -25,7 +25,7 @@ const note = (message) => `<span class="measure-note">${message}</span>`;
 const scale = (kind, fraction) =>
     `<span class="color-scale ${kind}" aria-hidden="true"><i style="left:${clamp(fraction) * 100}%"></i></span>`;
 
-function airCard({ d, airState, f, now }) {
+export function airCard({ d, airState, f, now }) {
     const a = d.airQuality;
     const has = valid(a?.europeanAQI);
     const expired = has && (airState === 'failed' || now - a.updatedAt > 7200);
@@ -237,7 +237,6 @@ export function readings(ctx) {
           ? '与实际气温相同'
           : `比实际气温${delta < 0 ? '低' : '高'} ${Math.abs(delta)}°`;
     return (
-        airCard(ctx) +
         uvCard(ctx) +
         sunlight(ctx) +
         windCard(ctx) +

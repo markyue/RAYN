@@ -709,3 +709,106 @@ body:has(dialog[open]) {
     color: var(--gold);
     box-shadow: inset 0 0 0 1px #ffe1a06e;
 }
+
+/* Before the first selection, do not show the weather of an arbitrary city. */
+#frame.awaiting-city {
+    width: 100%;
+    height: 100%;
+    inset: 0;
+    padding: 0;
+    transform: none;
+}
+#frame.awaiting-city :is(header, footer) {
+    display: none;
+}
+.awaiting-city .empty {
+    padding: 1em;
+    font-size: clamp(18px, 2.1vw, 32px);
+}
+.awaiting-city .empty .action {
+    font-size: 1em;
+}
+.places .location-note {
+    color: #c2d4e5;
+    font-size: 14px;
+    line-height: 1.45;
+    margin: 0 var(--inset) 12px;
+}
+.city-suggestion strong {
+    display: block;
+    font-size: 1.18em;
+    font-weight: 550;
+    margin-bottom: 0.28em;
+}
+.city-suggestion > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35em;
+}
+.city-suggestion button:first-child {
+    color: #112f49;
+    background: #ddf1ff;
+}
+.city-suggestion button:focus-visible,
+.places .locate:focus-visible {
+    outline: 2px solid white;
+    outline-offset: 2px;
+}
+.android-app .places .locate {
+    white-space: nowrap;
+}
+@media (max-width: 360px) {
+    .android-app .places .panel-head {
+        gap: 6px;
+    }
+    .android-app .places .locate .icon {
+        display: none;
+    }
+}
+.awaiting-city:has(~ #panel[open]) main {
+    visibility: hidden;
+}
+.awaiting-city {
+    background: radial-gradient(ellipse at 40% 18%, #285589, #102c4c 55%, #07182d);
+}
+.places.first-city .locate {
+    padding-inline: 0.45em;
+}
+@media (min-width: 680px) and (min-height: 420px) {
+    #panel.places.first-city {
+        inset: 0;
+        margin: auto;
+        width: min(86vw, clamp(458px, 39vw, 680px));
+        height: fit-content;
+        max-height: 90dvh;
+        border: 1px solid #d9efff26;
+        border-radius: clamp(22px, 2vw, 36px);
+        box-shadow: 0 18px 70px #02142655;
+        --inset: clamp(22px, 1.9vw, 34px);
+    }
+    .places.first-city .panel-inner {
+        height: auto;
+        max-height: 88dvh;
+        padding-block: 1em 0.3em;
+    }
+    .first-city .location-note, .first-city .location-help p,
+    .first-city .location-help button {
+        font-size: clamp(15px, 1.23vw, 21px);
+    }
+    .first-city #city-results {
+        flex: 0 1 auto;
+    }
+    .first-city .city-suggestion {
+        padding: 1em 1.2em 0.8em;
+    }
+}
+
+.network-preference {
+    border-bottom: 1px solid #deedff25;
+}
+.network-preference .preference {
+    padding-bottom: 0;
+}
+.network-preference .explain {
+    margin: 0.6em 0 1em;
+}

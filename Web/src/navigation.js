@@ -50,6 +50,15 @@ function move(event, target, snapshot) {
     event.preventDefault();
     target.focus({ preventScroll: true });
     if (typeof window === 'undefined') return; // Node 测试没有 window
+    // Keep the fixed header clear of the first row on both TV screens.
+    if (target.closest?.('.tv-overview')) {
+        if (window.scrollY) window.scrollTo(0, 0);
+        return;
+    }
+    if (target.closest?.('.tv-more')) {
+        window.scrollTo(0, window.innerHeight);
+        return;
+    }
     let r = snapshot?.rects?.get(target);
     if (!r) r = target.getBoundingClientRect();
     const v = snapshot?.viewport ?? { top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth };
@@ -163,7 +172,10 @@ export function enableArrows({ stage, back, panels }) {
         const snapshot = snapshotFor(root);
         // Offscreen hours belong to horizontal navigation. An invisible
         // hour under the adjacent map must not receive a vertical move.
+        const upFromReadings = key === 'ArrowUp' && origin.closest?.('.tv-more');
         const list = snapshot.list.filter((el) => {
+            // Return to the overview before visiting the fixed toolbar.
+            if (upFromReadings && el.closest('header')) return false;
             if (el.matches('.hour') && (vertical || !origin.matches('.hour'))) {
                 const strip = snapshot.rects.get(el.parentElement);
                 const b = snapshot.rects.get(el);

@@ -1,4 +1,4 @@
-import { devicePlace, locationLink, locationMessages } from './location.js';
+import { appLocation, devicePlace, locationLink, locationMessages } from './location.js';
 import { escape, makeFormat } from './format.js';
 import { close, chevron, cond, icon, pin, star } from './icons.js';
 import { samePlace } from './preferences.js';
@@ -13,8 +13,17 @@ const group = (title, key, value, options) =>
         ${options.map(([v, label]) => `<button data-choice="${key}" data-value="${v}" aria-pressed="${v === value}">${label}</button>`).join('')}
     </div></div>`;
 
+function networkPreference({ prefs, sample }) {
+    if (sample || location.hostname !== 'appassets.androidplatform.net') return '';
+    return `<div class="network-preference">
+        ${group('按 IP 估算城市', 'ipCity', prefs.ipCity, [[false, '关闭'], [true, '开启']])}
+        <p class="explain">开启后，点定位时若系统没有提供位置，IP9 会根据公网 IP 估算城市。关闭后保留已选城市。</p>
+    </div>`;
+}
+
 function settings({ prefs, sample }) {
-    return `<div class="preference-list">
+    return `${networkPreference({ prefs, sample })}
+    <div class="preference-list">
         ${group('温度', 'fahrenheit', prefs.fahrenheit, [
             [false, '摄氏 °C'],
             [true, '华氏 °F']
@@ -47,11 +56,12 @@ function settings({ prefs, sample }) {
     <p class="explain">${sample ? '离线样张使用固定时刻的预报，各项设置只在当前页面生效。' : '电脑上可用方向键和回车浏览，按 Esc 返回上一级。'}</p>`;
 }
 
-function about(sample) {
+function about({ sample, prefs }) {
     const android = typeof location === 'object' && location.hostname === 'appassets.androidplatform.net';
     const om = credit('https://open-meteo.com/', 'Open-Meteo');
     const license = credit('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0');
     return `<article class="about">
+        ${networkPreference({ prefs, sample })}
         <h3>天气和空气质量</h3>
         <p>天气、日出日落、月出月落及海况来自 ${om}。空气质量由 Open-Meteo 提供，使用 CAMS ENSEMBLE 等数据，按欧洲 AQI 显示。预报与浓度来自模型，可能与当地监测站不同。数据按所选时区和单位处理，许可为 ${license}。</p>
         <p>${credit('https://open-meteo.com/en/docs/marine-weather-api', 'Open-Meteo 海况模型')}由 E.U. Copernicus Marine Service / Météo-France、ECMWF、NOAA/NCEP 和 DWD 提供。</p>
@@ -67,9 +77,9 @@ function about(sample) {
         <p>月面资料来自 NASA Goddard Space Flight Center · ${credit('https://images.nasa.gov/details/GSFC_20171208_Archive_e000868', 'LRO / LOLA / LROC')}。太阳位置和月相在设备上估算，明暗随时刻变化，月面纹理固定。NASA 未参与产品制作或背书。</p>
         <p>Inter 由 The Inter Project Authors 设计，遵循 ${credit('https://openfontlicense.org/', 'SIL Open Font License 1.1')}。</p>
         <h3>数据如何使用</h3>
-        ${android ? '<p>安卓应用在本机加载页面和地名库。手动选城无需定位权限。使用当前位置时仅申请大致位置，可在系统设置中撤销。收藏和设置保存在应用中，清除应用数据会将它们移除。</p>' : ''}
-        <p>${sample ? '离线样张展示采集时的天气，不会自动联网、读取或保存你的个人设置。' : '按省市选择和匹配到内置地名的搜索都在本机完成。未命中的关键词会发给 Open-Meteo。需要联想时，Wikidata 会收到搜索词，ROR 只收到公开条目编号。仅在点击“使用当前位置”后请求定位，设备坐标取至小数点后两位。查看天气会将所选地点的坐标发给天气、空气和海况服务。Open-Meteo 可能为排查故障将含有坐标的请求日志保留最多 90 天。打开雷达页时会请求当地的地图和回波。'}</p>
-        ${sample ? '' : '<p>只有设置和主动收藏的城市保存在本机浏览器。设备坐标、搜索记录和未收藏的城市不会写入应用本地存储。RAYN 无账号、无广告或分析脚本。</p>'}
+        ${android ? '<p>手动选城无需定位权限。仅在你点击「根据当前信息定位」后，应用才会请求系统大致位置。IP 估算默认关闭。开启后，设备缺少定位服务或未返回位置时，IP9（ip9.com.cn）会看到本次请求的公网 IP，用于估算省市。拒绝系统授权后，可另选按网络估算。网络建议可能偏到邻市，确认后才会使用。</p>' : ''}
+        <p>${sample ? '离线样张展示采集时的天气，不会自动联网、读取或保存你的个人设置。' : '按省市选择和匹配到内置地名的搜索都在本机完成。未命中的关键词会发给 Open-Meteo。需要联想时，Wikidata 会收到搜索词，ROR 只收到公开条目编号。仅在你主动定位时请求位置，设备坐标取至小数点后两位。查看天气会将所选地点的坐标发给天气、空气和海况服务。Open-Meteo 可能为排查故障将含有坐标的请求日志保留最多 90 天。打开雷达页时会请求当地的地图和回波。'}</p>
+        ${sample ? '' : android ? '<p>应用会在本机记住你确认或手动选择的城市、收藏和设置。不会保存 IP、设备定位坐标和搜索词。桌面天气组件会读取你设置的桌面城市。</p>' : '<p>只有设置和主动收藏的城市保存在本机浏览器。设备坐标、搜索记录和未收藏的城市不会写入应用本地存储。RAYN 无账号、无广告或分析脚本。</p>'}
         <p>RAYN Weather · ${credit('https://github.com/qh-work/RAYN', 'QHWORK')}</p>
     </article>`;
 }
@@ -128,6 +138,8 @@ function cityCard(d, prefs) {
 
 export function createPanels({ state, choose, change, save, afterClose, show, dismiss }) {
     const dialog = document.getElementById('panel');
+    const android = location.hostname === 'appassets.androidplatform.net';
+    let suggestion, locating = false;
     let pending,
         debounce,
         generation = 0,
@@ -140,6 +152,8 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
     const query = (selector) => dialog.querySelector(selector);
     function cancel() {
         generation++;
+        suggestion = null;
+        locating = false;
         clearTimeout(debounce);
         pending?.abort();
         query('.location-help')?.remove();
@@ -149,7 +163,7 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
         const { place, saved, sample, prefs } = state;
         const on = saved.some((s) => samePlace(s, p));
         const isDefault = !!state.default && samePlace(state.default, p);
-        const current = p.id === place.id && samePlace(place, p);
+        const current = p.id === place?.id && samePlace(place, p);
         const match = !cards && schoolFor(p);
         const detail = match
             ? [...new Set([match.city, p.administrativeArea, p.country].filter(Boolean))].join(' · ')
@@ -166,7 +180,7 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
                         <strong><bdi>${name}</bdi>${current ? check : ''}</strong>
                         ${card ? card.body : detail ? `<small${grouped ? ' class="sr-only"' : ''}>${escape(detail)}</small>` : ''}
                     </button>
-                    ${sample || p.id === 'device' ? '' : `<button class="default-star" aria-label="${isDefault ? '默认城市' : '设为默认城市'}${city}" aria-pressed="${isDefault}" data-default="${i}">${isDefault ? '默认' : '设为默认'}</button>`}
+                    ${sample || p.id === 'device' ? '' : `<button class="default-star" aria-label="${isDefault ? '桌面城市' : '设为桌面城市'}${city}" aria-pressed="${isDefault}" data-default="${i}">${isDefault ? '桌面' : '设为桌面'}</button>`}
                     ${sample || p.id === 'device' ? '' : `<button class="save-star" aria-label="${on ? '取消收藏' : '收藏'}${city}" aria-pressed="${on}" data-save="${i}">${star(on)}</button>`}
                     ${area && !card && browsing !== area.code ? `<button class="area-next" aria-label="查看${escape(area.label)}" title="查看${escape(area.label)}" data-area="${area.code}">${chevron}</button>` : ''}
                 </div>`;
@@ -209,6 +223,7 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
                 .filter((p) => p.id !== place.id);
             return renderList([place, ...others], '', true);
         }
+        if (!place) return browseLink + (saved.length ? renderList(saved, '收藏', true) : '');
         const favorites = saved.filter((p) => place.id === 'device' || !samePlace(p, place));
         return (
             renderList([place], '', true) +
@@ -347,13 +362,15 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
         uniqueMatch = false;
         page = name;
         const city = name === 'city';
-        const title = city ? '城市' : name === 'about' ? '数据来源与隐私' : '设置';
+        const firstCity = city && !state.place;
+        dialog.classList.toggle('first-city', firstCity);
+        const title = firstCity ? '选择城市' : city ? '城市' : name === 'about' ? '数据来源与隐私' : '设置';
         const back = nested
             ? `<button class="panel-back" data-panel="back" aria-label="返回上一级">${chevron}</button>`
             : '';
         const closePanel = `<button class="panel-close" aria-label="关闭" data-panel="close">${close}</button>`;
         const location =
-            city && !state.sample ? `<button class="locate" data-panel="locate">${pin}使用当前位置</button>` : '';
+            city && !state.sample ? `<button class="locate" data-panel="locate">${pin}${android ? '根据当前信息定位' : '使用当前位置'}</button>` : '';
         const head = `<div class="panel-head">${back}<h2 id="panel-title">${title}</h2>${location}${closePanel}</div>`;
         const cities = () => {
             list = [];
@@ -365,17 +382,22 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
                   : restore?.term
                     ? state.sample ? renderList(restore.rows, '搜索结果', true) : searchRows(restore.rows)
                     : initialList();
-            return `<label class="place-search">${magnifier}<input id="city-search" type="search" maxlength="80" autocomplete="off" spellcheck="false" enterkeyhint="search"
+            const note = android && !state.sample
+                ? '<p class="location-note">选定后，下次打开直接显示这座城市。</p>'
+                : '';
+            return `${note}<label class="place-search">${magnifier}<input id="city-search" type="search" maxlength="80" autocomplete="off" spellcheck="false" enterkeyhint="search"
             placeholder="${state.sample ? '搜索样张城市' : '城市、区县、学校或拼音'}" aria-label="搜索城市" aria-controls="city-results"></label>
             <p role="status"></p><div id="city-results">${rows}</div>
             <button class="place-privacy" data-panel="about">${info}${state.sample ? '离线样张 · 数据来源' : '城市搜索与定位隐私'}${chevron}</button>`;
         };
         dialog.classList.toggle('places', city);
         fitKeyboard();
-        dialog.innerHTML = `<div class="panel-inner">${head}${city ? cities() : name === 'about' ? about(state.sample) : settings(state)}<p class="storage-warning" role="alert"></p></div>`;
+        dialog.innerHTML = `<div class="panel-inner">${head}${city ? cities() : name === 'about' ? about(state) : settings(state)}<p class="storage-warning" role="alert"></p></div>`;
         // Keep the software keyboard out of the way until a touch user taps Search.
         const target = restore
             ? query('.place-privacy')
+            : city && !state.place && android
+              ? query('.locate')
             : city
               ? query(matchMedia('(pointer: coarse)').matches ? '#panel-title' : '#city-search')
               : query('.panel-back') || query('.panel-close');
@@ -389,7 +411,50 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
         }
         target.focus({ preventScroll: true });
     }
+    // Keep the current city and search results in place until the reader chooses.
+    async function locateInApp(networkOnly = false) {
+        if (state.sample || !android || page !== 'city' || locating) return;
+        cancel();
+        const gen = generation;
+        locating = true;
+        pending = new AbortController();
+        status('正在识别所在城市…');
+        const result = await appLocation(pending.signal, { allowIP: state.prefs.ipCity, networkOnly });
+        if (gen !== generation || !dialog.open || page !== 'city') return;
+        locating = false;
+        pending = null;
+        status('');
+        if (result.device) {
+            choose(result.device);
+            return;
+        }
+        const results = query('#city-results');
+        const card = document.createElement('section');
+        card.className = 'location-help city-suggestion';
+        const city = result.suggestion;
+        const manual = '<button data-panel="manual-city">手动选择</button>';
+        if (city) {
+            const label = [city.administrativeArea, city.name].filter(Boolean).join(' · ');
+            card.innerHTML = `<strong>${escape(label)}</strong>
+                <p>按网络 IP 估算，可能偏到邻市。请确认所在城市。</p>
+                <div><button data-panel="confirm-city">使用此城市</button>${manual}</div>`;
+            suggestion = city;
+        } else if (result.ask) {
+            const active = state.prefs.ipCity;
+            card.innerHTML = `<strong>按 IP 估算城市</strong>
+                <p>IP9 按公网 IP 估算，可能偏到邻市。可在设置中关闭。</p>
+                <div>${manual}<button data-panel="network-city">${active ? '按网络估算' : '开启并估算'}</button></div>`;
+        } else {
+            card.innerHTML = `<p>请选择所在城市，下次打开将直接显示。</p>
+                <div>${manual}</div>`;
+        }
+        results.prepend(card);
+        results.scrollTop = 0;
+        card.querySelector('button').focus({ preventScroll: true });
+    }
+
     async function locate(retry = false) {
+        if (android) return locateInApp();
         cancel();
         const gen = generation;
         pending = new AbortController();
@@ -446,6 +511,11 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
         if (page !== 'city' || composing || e.isComposing || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey)
             return;
         const search = query('#city-search');
+        if (e.key === 'ArrowUp' && e.target === search && android && query('.locate')) {
+            e.preventDefault();
+            query('.locate').focus();
+            return;
+        }
         if (e.key === 'Escape' && browsing) {
             e.preventDefault();
             browse(areaMenu(browsing).back);
@@ -461,6 +531,11 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
         // Keep the selected column in the scrolling list even as rows pass
         // behind the fixed search field and the privacy link.
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            if (e.target === search && e.key === 'ArrowDown' && query('.city-suggestion button')) {
+                e.preventDefault();
+                query('.city-suggestion button').focus();
+                return;
+            }
             const column = e.target.matches('[data-save]') ? '[data-save]' : '[data-select]';
             const rows = Array.from(dialog.querySelectorAll('#city-results ' + column));
             const index = rows.indexOf(e.target);
@@ -468,6 +543,7 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
             if (index >= 0 || (next && e.target === search)) {
                 e.preventDefault();
                 const target =
+                    (e.target === search && next && query('.area-link')) ||
                     rows[index + (next ? 1 : -1)] ||
                     (next ? (index >= 0 ? query('.place-privacy') : null) : search);
                 target?.focus({ preventScroll: true });
@@ -516,18 +592,34 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
         const { panel, select, choice, value, save: index, area, default: def } = btn.dataset;
         if (panel === 'close') dismiss(true);
         else if (panel === 'locate') locate();
-        else if (panel === 'retry-location') locate(true);
+        else if (panel === 'network-city') {
+            if (!state.prefs.ipCity && !change('ipCity', true))
+                query('.storage-warning').textContent = '本次开启仅在当前会话生效。';
+            locateInApp(true);
+        } else if (panel === 'confirm-city') {
+            if (!suggestion) return;
+            const chosen = suggestion;
+            cancel();
+            choose(chosen);
+        } else if (panel === 'manual-city') {
+            cancel();
+            const search = query('#city-search');
+            search.value = '';
+            filter();
+            search.focus();
+        } else if (panel === 'retry-location') locate(true);
         else if (panel === 'copy-location') copyLocation(btn);
         else if (panel === 'back') dismiss(false);
         else if (panel) show(panel);
         else if (area != null && !state.sample) browse(area);
         else if (def != null && list[def]) {
+            cancel();
             state.default = list[def];
             if (!save()) query('.storage-warning').textContent = '浏览器未开启存储，修改仅在本次浏览生效。';
-            status(list[def].name + ' 已设为默认城市');
+            status(list[def].name + ' 已设为桌面城市');
             dialog.querySelectorAll('[data-default]').forEach((b) => {
                 const on = !!state.default && samePlace(state.default, list[Number(b.dataset.default)]);
-                b.textContent = on ? '默认' : '设为默认';
+                b.textContent = on ? '桌面' : '设为桌面';
                 b.setAttribute('aria-pressed', String(on));
             });
         }
@@ -535,12 +627,15 @@ export function createPanels({ state, choose, change, save, afterClose, show, di
             cancel();
             choose(list[select]);
         } else if (index != null && list[index]) {
+            if (locating || suggestion) {
+                cancel();
+                status('');
+            }
             const p = list[index],
                 i = state.saved.findIndex((s) => samePlace(s, p));
             if (p.id === 'device' || state.sample) return;
             if (i >= 0) {
                 state.saved.splice(i, 1);
-                if (state.default && samePlace(state.default, p)) state.default = null;
             }
             else if (state.saved.length < 50) state.saved.push(p);
             else {

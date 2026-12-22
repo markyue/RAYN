@@ -31,7 +31,8 @@ export const defaults = {
     twelve: false,
     motion: true,
     intensity: 'medium',
-    lightning: false
+    lightning: false,
+    ipCity: false
 };
 const storeKey = 'rayn.web.v1';
 
@@ -103,7 +104,7 @@ export function readStored() {
         prefs: preferences(data?.prefs),
         saved,
         // The chosen city survives restarts even when it was picked from search and not saved.
-        last: saved.find((item) => item.id === data?.last) || normalizedPlace(data?.current) || undefined,
+        last: normalizedPlace(data?.current) || saved.find((item) => item.id === data?.last),
         // The city the launcher widget follows; deliberately independent from the active city.
         default: defaultPlace
     };
